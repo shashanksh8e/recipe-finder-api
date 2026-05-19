@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>🍽️ Recipe Finder</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #f5f5f0; color: #1a1a1a; min-height: 100vh; }
+  header { background: #fff; border-bottom: 1px solid #e5e5e0; padding: 1rem 2rem; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 20px; font-weight: 600; }
+  header p { font-size: 13px; color: #888; }
+  .container { max-width: 960px; margin: 0 auto; padding: 2rem 1.5rem; }
+  .search-bar { display: flex; gap: 8px; margin-bottom: 1rem; flex-wrap: wrap; }
+  input[type=text], select { padding: 10px 14px; border: 1px solid #ddd; border-radius: 10px; font-size: 14px; background: #fff; outline: none; }
+  input[type=text] { flex: 1; min-width: 200px; }
+  input[type=text]:focus, select:focus { border-color: #e67e22; }
+  button { padding: 10px 18px; border-radius: 10px; border: none; cursor: pointer; font-size: 14px; font-weight: 500; transition: opacity 0.15s; }
+  button:hover { opacity: 0.85; }
+  .btn-primary { background: #e67e22; color: #fff; }
+  .btn-danger { background: #fee2e2; color: #b91c1c; }
+  .btn-fav { background: #fef3c7; color: #92400e; }
+  .status { font-size: 13px; color: #888; margin-bottom: 1rem; min-height: 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; margin-bottom: 2rem; }
+  .card { background: #fff; border-radius: 14px; overflow: hidden; border: 1px solid #ebebeb; cursor: pointer; transition: box-shadow 0.15s, transform 0.15s; }
+  .card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.08); transform: translateY(-2px); }
+  .card img { width: 100%; height: 130px; object-fit: cover; display: block; }
+  .card-img-placeholder { height: 130px; background: #f0ede8; }
+  .card-body { padding: 10px 12px; }
+  .card-title { font-size: 13px; font-weight: 600; margin-bottom: 5px; line-height: 1.4; }
+  .tag { font-size: 11px; color: #888; }
+  .tag.used { color: #16a34a; }
+  .tag.missed { color: #dc2626; }
+  .detail-panel { background: #fff; border-radius: 14px; border: 1px solid #ebebeb; padding: 1.5rem; margin-bottom: 2rem; display: none; }
+  .detail-inner { display: flex; gap: 20px; flex-wrap: wrap; }
+  .detail-inner img { width: 200px; height: 150px; object-fit: cover; border-radius: 10px; flex-shrink: 0; }
+  .detail-info { flex: 1; min-width: 200px; }
+  .detail-info h2 { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+  .badge { display: inline-block; font-size: 11px; background: #dcfce7; color: #15803d; padding: 2px 10px; border-radius: 20px; margin-bottom: 10px; }
+  .detail-info ul { font-size: 13px; color: #555; padding-left: 16px; line-height: 1.8; }
+  .instructions { margin-top: 16px; border-top: 1px solid #f0f0f0; padding-top: 14px; font-size: 13px; color: #555; line-height: 1.8; }
+  .instructions h3 { font-size: 14px; font-weight: 600; color: #1a1a1a; margin-bottom: 8px; }
+  .section-title { font-size: 16px; font-weight: 600; margin-bottom: 1rem; }
+  .fav-card { background: #fff; border-radius: 14px; overflow: hidden; border: 1px solid #ebebeb; }
+  .fav-card img { width: 100%; height: 110px; object-fit: cover; display: block; }
+  .fav-card-body { padding: 10px 12px; }
+  .fav-card-body p { font-size: 13px; font-weight: 500; margin-bottom: 8px; line-height: 1.4; }
+  .empty { font-size: 13px; color: #aaa; text-align: center; padding: 2rem; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🍽️ Recipe Finder</h1>
+    <p>Find recipes by ingredients · Save your favourites</p>
+  </div>
+</header>
+
+<div class="container">
+
+  <div class="search-bar" style="margin-top: 1.5rem;">
+    <input type="text" id="ingredients" placeholder="e.g. egg, tomato, cheese" value="egg,tomato,cheese" onkeydown="if(event.key==='Enter') searchRecipes()" />
+    <select id="diet">
+      <option value="">Any diet</option>
+      <option value="vegetarian">Vegetarian</option>
+      <option value="vegan">Vegan</option>
+      <option value="gluten-free">Gluten-free</option>
+    </select>
+    <button class="btn-primary" onclick="searchRecipes()">🔍 Search</button>
+  </div>
+
+  <div id="status" class="status"></div>
+  <div id="results" class="grid"></div>
+  <div id="detailPanel" class="detail-panel"></div>
+
+  <div id="favsSection" style="display:none;">
+    <p class="section-title">❤️ Saved Favourites</p>
+    <div id="favsList" class="grid"></div>
+  </div>
+  <div id="noFavs" class="empty" style="display:none;">No favourites saved yet.</div>
+
+</div>
+
+<script>
+const API = 'http://localhost:8000';
+
+function esc(s) {
+  return String(s||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+function status(msg) { document.getElementById('status').textContent = msg; }
+
+async function searchRecipes() {
+  const ing = document.getElementById('ingredients').value.trim();
+  const diet = document.getElementById('diet').value;
+  if (!ing) return;
+  status('Searching...');
+  document.getElementById('results').innerHTML = '';
+  document.getElementById('detailPanel').style.display = 'none';
+  try {
+    let url = `${API}/recipes/?ingredients=${encodeURIComponent(ing)}&number=6`;
+    if (diet) url += `&diet=${diet}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    if (!res.ok) { status('Error: ' + (data.detail || 'Something went wrong')); return; }
+    if (!data.length) { status('No recipes found. Try different ingredients!'); return; }
+    status(`Found ${data.length} recipe${data.length>1?'s':''}`);
+    document.getElementById('results').innerHTML = data.map(r => `
+      <div class="card" onclick="getDetail(${r.id})">
+        ${r.image ? `<img src="${r.image}" />` : '<div class="card-img-placeholder"></div>'}
+        <div class="card-body">
+          <p class="card-title">${esc(r.title)}</p>
+          <p class="tag used">✅ ${r.used_ingredients.slice(0,3).join(', ')}</p>
+          ${r.missed_ingredients.length ? `<p class="tag missed">❌ ${r.missed_ingredients.slice(0,2).join(', ')}</p>` : ''}
+        </div>
+      </div>`).join('');
+  } catch(e) { status('Cannot connect to API. Make sure it is running on localhost:8000'); }
+}
+
+async function getDetail(id) {
+  status('Loading...');
+  try {
+    const res = await fetch(`${API}/recipes/${id}/`);
+    const r = await res.json();
+    if (!res.ok) { status('Error loading details'); return; }
+    status('');
+    const panel = document.getElementById('detailPanel');
+    panel.style.display = 'block';
+    panel.innerHTML = `
+      <div class="detail-inner">
+        ${r.image ? `<img src="${r.image}" />` : ''}
+        <div class="detail-info">
+          <h2>${esc(r.title)}</h2>
+          ${r.diet_type && r.diet_type !== 'none' ? `<span class="badge">${esc(r.diet_type)}</span>` : ''}
+          <p style="font-size:13px; font-weight:600; margin: 10px 0 4px;">Ingredients</p>
+          <ul>${(r.ingredients||[]).map(i=>`<li>${esc(i)}</li>`).join('')}</ul>
+          <div style="margin-top:12px; display:flex; gap:8px;">
+            <button class="btn-fav" onclick="saveFav(${r.id},'${esc(r.title)}','${r.image||''}','${esc(r.diet_type||'')}')">❤️ Save favourite</button>
+          </div>
+        </div>
+      </div>
+      ${r.instructions ? `<div class="instructions"><h3>Instructions</h3><p>${esc(r.instructions).replace(/\n/g,'<br/>')}</p></div>` : ''}
+    `;
+    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch(e) { status('Error loading recipe details'); }
+}
+
+async function saveFav(id, title, image, diet) {
+  try {
+    const res = await fetch(`${API}/favourites/`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({recipe_id:id, title, image, diet_type:diet})
+    });
+    const data = await res.json();
+    status(res.ok ? '✅ Saved to favourites!' : 'ℹ️ ' + (data.detail||'Already saved'));
+    loadFavs();
+  } catch(e) { status('Error saving favourite'); }
+}
+
+async function loadFavs() {
+  try {
+    const res = await fetch(`${API}/favourites/`);
+    const data = await res.json();
+    const section = document.getElementById('favsSection');
+    const noFavs = document.getElementById('noFavs');
+    const list = document.getElementById('favsList');
+    if (!data.length) { section.style.display='none'; noFavs.style.display='block'; return; }
+    noFavs.style.display = 'none';
+    section.style.display = 'block';
+    list.innerHTML = data.map(f => `
+      <div class="fav-card">
+        ${f.image ? `<img src="${f.image}" />` : '<div class="card-img-placeholder"></div>'}
+        <div class="fav-card-body">
+          <p>${esc(f.title)}</p>
+          <button class="btn-danger" onclick="deleteFav(${f.id})">🗑️ Remove</button>
+        </div>
+      </div>`).join('');
+  } catch(e) {}
+}
+
+async function deleteFav(id) {
+  try {
+    await fetch(`${API}/favourites/${id}/`, {method:'DELETE'});
+    status('Removed from favourites');
+    loadFavs();
+  } catch(e) {}
+}
+
+loadFavs();
+</script>
+</body>
+</html>
